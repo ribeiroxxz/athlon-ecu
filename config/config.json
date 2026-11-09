@@ -1,0 +1,6 @@
+{
+  "command":"athlon","key":"F7","physicsMs":20,"telemetryMs":100,"detectionMs":500,
+  "sampleHz":10,"maxSamples":6000,"maxSessions":30,"maxMaps":50,"allowGeneric":false,
+  "persistence":"json","framework":"standalone","requireAce":false,
+  "configureAce":"athlon.configure","adminAce":"athlon.admin"
+}

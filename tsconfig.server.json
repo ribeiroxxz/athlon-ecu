@@ -1,0 +1,1 @@
+{"extends":"./tsconfig.json","compilerOptions":{"types":["@citizenfx/server","node"],"lib":["ES2020"]},"include":["server/**/*.ts","shared/**/*.ts"]}

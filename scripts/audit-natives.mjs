@@ -1,0 +1,22 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+const sources = ['https://runtime.fivem.net/doc/natives.json', 'https://runtime.fivem.net/doc/natives_cfx.json'];
+const rows = (await Promise.all(sources.map(async url => {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  const data = await response.json();
+  return Object.entries(data).flatMap(([ns, entries]) => Object.values(entries).map(n => ({ ...n, ns: n.ns ?? ns, source: url })));
+}))).flat();
+const client = ['PLAYER_PED_ID','DOES_ENTITY_EXIST','GET_ENTITY_MODEL','GET_VEHICLE_CLASS','GET_HASH_KEY','GET_VEHICLE_PED_IS_IN','GET_PED_IN_VEHICLE_SEAT','NETWORK_GET_ENTITY_IS_NETWORKED','NETWORK_GET_NETWORK_ID_FROM_ENTITY','NETWORK_HAS_CONTROL_OF_ENTITY','GET_VEHICLE_CURRENT_RPM','SET_VEHICLE_CURRENT_RPM','GET_VEHICLE_CURRENT_GEAR','GET_VEHICLE_HIGH_GEAR','GET_VEHICLE_THROTTLE_OFFSET','GET_ENTITY_SPEED','GET_VEHICLE_HANDLING_FLOAT','SET_VEHICLE_HANDLING_FLOAT','MODIFY_VEHICLE_TOP_SPEED','SET_VEHICLE_CHEAT_POWER_INCREASE','GET_VEHICLE_ENGINE_HEALTH','GET_IS_VEHICLE_ENGINE_RUNNING','SET_VEHICLE_ENGINE_ON','GET_CONTROL_NORMAL','IS_CONTROL_PRESSED','IS_CONTROL_JUST_PRESSED','GET_GAME_TIMER','SET_NUI_FOCUS','SET_NUI_FOCUS_KEEP_INPUT','SEND_NUI_MESSAGE','REGISTER_NUI_CALLBACK_TYPE','REGISTER_KEY_MAPPING','REGISTER_COMMAND','LOAD_RESOURCE_FILE','GET_CURRENT_RESOURCE_NAME','BEGIN_TEXT_COMMAND_THEFEED_POST','ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME','END_TEXT_COMMAND_THEFEED_POST_TICKER'];
+const server = ['GET_PLAYER_PED','GET_VEHICLE_PED_IS_IN','GET_PED_IN_VEHICLE_SEAT','GET_ENTITY_MODEL','GET_ENTITY_TYPE','DOES_ENTITY_EXIST','NETWORK_GET_ENTITY_FROM_NETWORK_ID','GET_VEHICLE_NUMBER_PLATE_TEXT','GET_PLAYER_ROUTING_BUCKET','GET_ENTITY_ROUTING_BUCKET','GET_PLAYER_IDENTIFIER','GET_PLAYER_IDENTIFIERS','IS_PLAYER_ACE_ALLOWED','SET_STATE_BAG_VALUE','GET_RESOURCE_PATH','LOAD_RESOURCE_FILE','GET_CURRENT_RESOURCE_NAME'];
+const out = ['# Contratos de natives verificados', '', 'Consulta automática aos dumps oficiais CitizenFX em 2026-11-09. Não comprova comportamento de handling em jogo. A disponibilidade também é verificada pelas definições TypeScript oficiais instaladas.', '', '| Lado usado | Native | Namespace/API set | Assinatura C |', '|---|---|---|---|'];
+let missing = 0;
+for (const [side, names] of [['client',client],['server',server]]) {
+  for (const name of names) {
+    const entry = rows.find(n => n.name === name && (!n.apiset || n.apiset === side || n.apiset === 'shared'));
+    if (!entry) { out.push(`| ${side} | ${name} | runtime helper ou indisponível | verificar runtime |`); missing++; continue; }
+    out.push(`| ${side} | [${name}](https://docs.fivem.net/natives/?_${entry.hash}) | ${entry.ns}/${entry.apiset ?? 'GTA V client'} | \`${entry.results} ${name}(${entry.params.map(p=>`${p.type} ${p.name}`).join(', ')})\` |`);
+  }
+}
+out.push('', '## Decisões', '', '- Torque: SET_VEHICLE_CHEAT_POWER_INCREASE aplicado por frame, limites 0..1,3; cálculos em intervalo separado. Nenhum SET_ENTITY_VELOCITY/SET_VEHICLE_FORWARD_SPEED.', '- RPM normalizado é convertido em faixa virtual do perfil; não é medição de rotação física. SET_VEHICLE_CURRENT_RPM apenas auxilia lenta e cortes.', '- TPS representa demanda de acelerador de controles e GET_VEHICLE_THROTTLE_OFFSET (opcional), não um sensor real.', '- GET_VEHICLE_CURRENT_GEAR observa a troca já realizada. Corte simulado após observação; comando manual é a alternativa. Não há sensor de câmbio inventado.', '- MODIFY_VEHICLE_TOP_SPEED foi consultada, mas não é usada: os ajustes não aumentam diretamente a velocidade máxima.', '- fInitialDriveForce e fDriveInertia são relativos ao snapshot da entidade. Tração/clutch são capturados e restaurados sem ajustes genéricos.', '- Native/handling local é limpo na saída, desligamento e encerramento. Entidades destruídas não recebem chamadas de restauração.', '', ...sources.map(url=>`- Fonte: ${url}`), '- Guia JS: https://docs.fivem.net/docs/scripting-manual/runtimes/javascript/', '- NUI: https://docs.fivem.net/docs/scripting-manual/nui-development/nui-callbacks/', '- Torque por frame: https://github.com/citizenfx/natives/blob/master/VEHICLE/SetVehicleCheatPowerIncrease.md');
+await mkdir('docs', {recursive:true}); await writeFile('docs/NATIVES.md', out.join('\n'));
+console.log(`Contratos documentados em docs/NATIVES.md (${missing} helpers ou entradas ausentes).`);
